@@ -33,6 +33,8 @@ The Visual Studio "Windows App SDK C++ Templates" component is not installed. Th
 
 ## Architecture
 
+See [the architecture guide (简体中文)](ARCHITECTURE.md) for the current source-level overview, class responsibilities, and rendering flow.
+
 `HNKDesktopWidgets.Core` owns the application lifetime, widget registry, widget instances, and configuration. It creates the native host and asks the platform and rendering projects to do the Windows and graphics work. It does not reference WinUI.
 
 `HNKDesktopWidgets.Platform` creates the widget HWND, enumerates monitors, places the window on the primary work area, and records pointer input.
