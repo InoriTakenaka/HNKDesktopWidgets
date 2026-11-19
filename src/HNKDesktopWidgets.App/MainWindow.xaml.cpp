@@ -12,7 +12,6 @@
 #include <chrono>
 
 namespace winrt::HNKDesktopWidgets::implementation {
-
 	MainWindow::MainWindow() {
 		InitializeComponent();
 		Title(L"NYX Desktop Widgets");
@@ -74,8 +73,14 @@ namespace winrt::HNKDesktopWidgets::implementation {
 		SkinSelector().IsEnabled(running);
 		const bool hasClock = running && host_->HasWidget(L"clock");
 		const bool hasWeather = running && host_->HasWidget(L"weather");
+		const bool hasSystemMonitor = running && host_->HasWidget(L"system-monitor");
+		const bool hasCpuMonitor = running && host_->HasWidget(L"cpu-monitor");
+		const bool hasGpuMonitor = running && host_->HasWidget(L"gpu-monitor");
 		ToggleButton().IsEnabled(hasClock);
 		WeatherButton().IsEnabled(hasWeather);
+		SystemMonitorButton().IsEnabled(hasSystemMonitor);
+		CpuMonitorButton().IsEnabled(hasCpuMonitor);
+		GpuMonitorButton().IsEnabled(hasGpuMonitor);
 		ClockClickThroughButton().IsEnabled(hasClock);
 		WeatherClickThroughButton().IsEnabled(hasWeather);
 		AcrylicButton().IsEnabled(running);
@@ -90,6 +95,18 @@ namespace winrt::HNKDesktopWidgets::implementation {
 			WeatherButton().Content(winrt::box_value(visible ? L"Hide weather" : L"Show weather"));
 			const bool clickThrough = host_->WidgetClickThrough(L"weather");
 			WeatherClickThroughButton().Content(winrt::box_value(clickThrough ? L"Disable weather click-through" : L"Enable weather click-through"));
+		}
+		if (hasSystemMonitor) {
+			const bool visible = host_->WidgetVisible(L"system-monitor");
+			SystemMonitorButton().Content(winrt::box_value(visible ? L"Hide memory monitor" : L"Show memory monitor"));
+		}
+		if (hasCpuMonitor) {
+			const bool visible = host_->WidgetVisible(L"cpu-monitor");
+			CpuMonitorButton().Content(winrt::box_value(visible ? L"Hide CPU monitor" : L"Show CPU monitor"));
+		}
+		if (hasGpuMonitor) {
+			const bool visible = host_->WidgetVisible(L"gpu-monitor");
+			GpuMonitorButton().Content(winrt::box_value(visible ? L"Hide GPU monitor" : L"Show GPU monitor"));
 		}
 		if (running) {
 			AcrylicButton().Content(winrt::box_value(host_->AcrylicEnabled() ? L"Use solid background" : L"Use acrylic background"));
@@ -111,6 +128,33 @@ namespace winrt::HNKDesktopWidgets::implementation {
 		}
 
 		host_->SetWidgetVisible(L"weather", !host_->WidgetVisible(L"weather"));
+		RefreshStatus();
+	}
+
+	void MainWindow::OnToggleSystemMonitor(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&) {
+		if (host_ == nullptr || !host_->Started() || !host_->HasWidget(L"system-monitor")) {
+			return;
+		}
+
+		host_->SetWidgetVisible(L"system-monitor", !host_->WidgetVisible(L"system-monitor"));
+		RefreshStatus();
+	}
+
+	void MainWindow::OnToggleCpuMonitor(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&) {
+		if (host_ == nullptr || !host_->Started() || !host_->HasWidget(L"cpu-monitor")) {
+			return;
+		}
+
+		host_->SetWidgetVisible(L"cpu-monitor", !host_->WidgetVisible(L"cpu-monitor"));
+		RefreshStatus();
+	}
+
+	void MainWindow::OnToggleGpuMonitor(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&) {
+		if (host_ == nullptr || !host_->Started() || !host_->HasWidget(L"gpu-monitor")) {
+			return;
+		}
+
+		host_->SetWidgetVisible(L"gpu-monitor", !host_->WidgetVisible(L"gpu-monitor"));
 		RefreshStatus();
 	}
 

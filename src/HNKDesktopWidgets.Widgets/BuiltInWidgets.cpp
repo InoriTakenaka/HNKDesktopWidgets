@@ -16,9 +16,12 @@ namespace mw::widgets {
 		registry.Register(L"weather", [](const core::WidgetConfiguration& configuration) {
 			return std::make_unique<WeatherWidget>(configuration);
 		});
-		registry.Register(L"system-monitor", [](const core::WidgetConfiguration& configuration) {
+		const auto createSystemMonitor = [](const core::WidgetConfiguration& configuration) {
 			return std::make_unique<SystemMonitorWidget>(configuration);
-		});
+		};
+		registry.Register(L"system-monitor", createSystemMonitor);
+		registry.Register(L"cpu-monitor", createSystemMonitor);
+		registry.Register(L"gpu-monitor", createSystemMonitor);
 	}
 
 }

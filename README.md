@@ -39,7 +39,7 @@ The Visual Studio "Windows App SDK C++ Templates" component is not installed. Th
 
 `HNKDesktopWidgets.Rendering` creates the Direct3D 11 device, DXGI composition swap chain, Direct2D context, DirectWrite text formats, and DirectComposition visual.
 
-`HNKDesktopWidgets.Widgets` contains the widget types. The clock updates from a Win32 timer and requests a redraw only when the displayed text changes. Weather updates when `SetSummary` receives new text. The system monitor stores a sampling interval and does not query CPU or GPU data. None of them run a frame loop.
+`HNKDesktopWidgets.Widgets` contains the widget types. The clock updates from a Win32 timer and requests a redraw only when the displayed text changes. The memory monitor reads physical memory usage on startup and once per second by default, then redraws its gauge when the percentage changes. The management window can hide or show the monitor.
 
 `HNKDesktopWidgets.App` is the WinUI 3 management shell. It registers the built-in widgets and starts the native host. WinUI does not draw the desktop widget.
 
@@ -136,8 +136,6 @@ If the OS build is older, transparency effects are off, or the backdrop cannot b
 
 ## Known limitations
 
-- One native host window is created, and the default configuration loads only the clock.
-- Weather has no data source. The system monitor does not sample CPU, memory, or GPU.
 - The widget editor displays configuration text and does not edit widgets.
 - There is no plugin loader, theme system, animation system, or installer.
 - The project targets x64 only.

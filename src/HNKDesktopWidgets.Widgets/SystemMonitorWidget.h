@@ -3,7 +3,11 @@
 #include "Configuration.h"
 #include "Widget.h"
 
-#include <chrono>
+#include <pdh.h>
+
+#include <memory>
+#include <optional>
+#include <string>
 
 namespace mw::widgets {
 
@@ -21,9 +25,15 @@ namespace mw::widgets {
 		void Paint(rendering::D2DRenderer& renderer, rendering::DirectWriteRenderer& text) override;
 
 	private:
+		std::wstring_view Label() const noexcept;
+		std::optional<DWORD> SampleProcessorUsage();
+
 		core::WidgetConfiguration configuration_;
-		HWND window_ = nullptr;
-		std::chrono::steady_clock::time_point last_{};
+		std::unique_ptr<void, decltype(&PdhCloseQuery)> query_{ nullptr, &PdhCloseQuery };
+		PDH_HCOUNTER counter_ = nullptr;
+		std::optional<DWORD> load_;
+		std::wstring percentageText_ = L"--";
+		std::wstring displayText_;
 	};
 
 }

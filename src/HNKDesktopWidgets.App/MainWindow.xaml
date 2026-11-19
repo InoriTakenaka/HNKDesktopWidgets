@@ -8,14 +8,12 @@
 			<RowDefinition Height="Auto" />
 			<RowDefinition Height="Auto" />
 			<RowDefinition Height="Auto" />
-			<RowDefinition Height="Auto" />
 			<RowDefinition Height="*" />
 		</Grid.RowDefinitions>
 		<TextBlock Text="HNK Desktop Widgets" Style="{StaticResource TitleTextBlockStyle}" />
 		<TextBlock Grid.Row="1" TextWrapping="Wrap"
-				   Text="This window is the management shell. The clock and weather widgets are separate borderless Win32 windows rendered with Direct2D and DirectWrite." />
-		<TextBlock x:Name="StatusText" Grid.Row="2" TextWrapping="Wrap" />
-		<StackPanel Grid.Row="3" Spacing="8">
+				   Text="This window is the management shell. Each desktop widget uses a separate Win32 window rendered with Direct2D and DirectWrite." />
+		<StackPanel Grid.Row="2" Spacing="8">
 			<StackPanel Orientation="Horizontal" Spacing="8">
 				<TextBlock Text="Skin" VerticalAlignment="Center" />
 				<ComboBox x:Name="SkinSelector" AutomationProperties.Name="Skin" MinWidth="140" SelectionChanged="OnSkinChanged" />
@@ -24,15 +22,23 @@
 			<StackPanel Orientation="Horizontal" Spacing="8">
 				<Button x:Name="ToggleButton" Content="Hide clock" Click="OnToggleClock" />
 				<Button x:Name="WeatherButton" Content="Hide weather" Click="OnToggleWeather" />
-				<Button x:Name="AcrylicButton" Content="Use solid background" Click="OnToggleAcrylic" />
+				<Button x:Name="SystemMonitorButton" Content="Hide memory monitor" Click="OnToggleSystemMonitor" />
+				<Button x:Name="CpuMonitorButton" Content="Hide CPU monitor" Click="OnToggleCpuMonitor" />
+				<Button x:Name="GpuMonitorButton" Content="Hide GPU monitor" Click="OnToggleGpuMonitor" />
 			</StackPanel>
 			<StackPanel Orientation="Horizontal" Spacing="8">
 				<Button x:Name="ClockClickThroughButton" Content="Enable clock click-through" Click="OnToggleClockClickThrough" />
 				<Button x:Name="WeatherClickThroughButton" Content="Enable weather click-through" Click="OnToggleWeatherClickThrough" />
+				<Button x:Name="AcrylicButton" Content="Use solid background" Click="OnToggleAcrylic" />
 				<Button Content="Settings" Click="OnOpenSettings" />
 				<Button Content="Widget editor" Click="OnOpenEditor" />
 			</StackPanel>
 		</StackPanel>
-		<Frame x:Name="ContentFrame" Grid.Row="4" />
+		<ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
+			<StackPanel Spacing="16">
+				<TextBlock x:Name="StatusText" TextWrapping="Wrap" />
+				<Frame x:Name="ContentFrame" />
+			</StackPanel>
+		</ScrollViewer>
 	</Grid>
 </Window>

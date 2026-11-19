@@ -329,7 +329,7 @@ int main(int argc, char** argv) {
 	}
 	CheckAppearanceSettings();
 	const mw::core::Configuration configuration = mw::core::Configuration::LoadDefault();
-	Expect(configuration.Widgets().size() == 2, "default configuration contains the clock and weather widgets");
+	Expect(configuration.Widgets().size() == 5, "default configuration contains the clock, weather, memory, CPU and GPU widgets");
 	Expect(configuration.Widgets().front().type == L"clock", "the first default widget is a clock");
 	Expect(configuration.Widgets().front().samplingIntervalMs == 1000, "clock interval is one second");
 	Expect(configuration.Widgets().front().hour24, "the default clock uses 24-hour time");
@@ -338,6 +338,12 @@ int main(int argc, char** argv) {
 	Expect(!configuration.Widgets()[1].sampleWeather, "weather uses the live source by default");
 	Expect(configuration.Widgets()[1].location == L"Hong Kong", "the default weather location is configured");
 	Expect(configuration.Widgets()[1].refreshIntervalMs >= 60000, "weather does not poll rapidly");
+	Expect(configuration.Widgets()[2].type == L"system-monitor", "the memory monitor is loaded by default");
+	Expect(configuration.Widgets()[2].samplingIntervalMs == 1000, "the default memory monitor samples every second");
+	Expect(configuration.Widgets()[3].type == L"cpu-monitor", "the CPU monitor is loaded by default");
+	Expect(configuration.Widgets()[3].samplingIntervalMs == 1000, "the default CPU monitor samples every second");
+	Expect(configuration.Widgets().back().type == L"gpu-monitor", "the GPU monitor is loaded by default");
+	Expect(configuration.Widgets().back().samplingIntervalMs == 1000, "the default GPU monitor samples every second");
 	Expect(configuration.Acrylic().enabled, "acrylic is enabled by default");
 	Expect(!configuration.Widgets().front().acrylic.has_value(), "the default clock inherits the global acrylic setting");
 
@@ -413,7 +419,9 @@ int main(int argc, char** argv) {
 	Expect(registry.Contains(L"clock"), "clock type is registered");
 	Expect(registry.Contains(L"weather"), "weather type is registered");
 	Expect(registry.Contains(L"system-monitor"), "system monitor type is registered");
-	Expect(registry.Types().size() == 3, "three built-in types are registered");
+	Expect(registry.Contains(L"cpu-monitor"), "CPU monitor type is registered");
+	Expect(registry.Contains(L"gpu-monitor"), "GPU monitor type is registered");
+	Expect(registry.Types().size() == 5, "five built-in types are registered");
 
 	const auto clock = registry.Create(configuration.Widgets().front());
 	int redraws = 0;
@@ -479,8 +487,27 @@ int main(int argc, char** argv) {
 	Expect(monitor != nullptr && monitor->SamplingIntervalMs() == 2500, "system monitor keeps its sampling interval");
 	Expect(monitor != nullptr && monitor->NextTimerDelayMs() == 2500, "system monitor timer follows its sampling interval");
 	if (monitor != nullptr) {
+		int memoryRedraws = 0;
+		monitor->SetRedrawHandler([&] { ++memoryRedraws; });
+		monitor->Attach(nullptr);
+		Expect(monitor->DisplayText().ends_with(L"%"), "the memory monitor samples physical memory on attach");
+		Expect(memoryRedraws == 1, "the first memory reading requests a redraw");
 		monitor->OnTimer();
+		monitor->Detach();
+		monitor->SetRedrawHandler({});
 	}
+	auto cpuMonitor = registry.Create(configuration.Widgets()[3]);
+	Expect(dynamic_cast<mw::widgets::SystemMonitorWidget*>(cpuMonitor.get()) != nullptr, "CPU and memory use the same widget implementation");
+	Expect(cpuMonitor->Type() == L"cpu-monitor", "the CPU monitor has an independent widget type");
+	cpuMonitor->Attach(nullptr);
+	Expect(!cpuMonitor->DisplayText().ends_with(L"%"), "the initial CPU sample does not display a percentage yet");
+	cpuMonitor->Detach();
+	auto gpuMonitor = registry.Create(configuration.Widgets().back());
+	Expect(dynamic_cast<mw::widgets::SystemMonitorWidget*>(gpuMonitor.get()) != nullptr, "GPU uses the same widget implementation");
+	Expect(gpuMonitor->Type() == L"gpu-monitor", "the GPU monitor has an independent widget type");
+	gpuMonitor->Attach(nullptr);
+	Expect(!gpuMonitor->DisplayText().ends_with(L"%"), "the initial GPU sample does not display a percentage yet");
+	gpuMonitor->Detach();
 
 	const mw::widgets::WeatherReading live = mw::widgets::FetchOpenMeteo(L"Hong Kong");
 	if (!live.ok) {

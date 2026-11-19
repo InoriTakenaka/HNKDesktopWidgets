@@ -61,7 +61,48 @@ namespace mw::core {
 			}
 		}
 
-		return Configuration({ std::move(clock), std::move(weather) });
+		WidgetConfiguration monitor;
+		monitor.id = L"system-1";
+		monitor.type = L"system-monitor";
+		monitor.width = clock.width;
+		monitor.height = clock.height;
+		monitor.samplingIntervalMs = 1000;
+		monitor.x = clock.x;
+		int upperEdge = clock.y;
+		if (weather.x < monitor.x + monitor.width && monitor.x < weather.x + weather.width) {
+			upperEdge = std::min(upperEdge, weather.y);
+		}
+		monitor.y = upperEdge - gap - monitor.height;
+		if (foundWorkArea) {
+			monitor.y = std::max(monitor.y, static_cast<int>(work.top));
+		}
+
+		WidgetConfiguration cpuMonitor = monitor;
+		cpuMonitor.id = L"cpu-1";
+		cpuMonitor.type = L"cpu-monitor";
+		cpuMonitor.x = monitor.x - gap - cpuMonitor.width;
+		if (foundWorkArea && cpuMonitor.x < work.left) {
+			cpuMonitor.x = monitor.x;
+		cpuMonitor.y = monitor.y - gap - cpuMonitor.height;
+	}
+	if (weather.x < cpuMonitor.x + cpuMonitor.width && cpuMonitor.x < weather.x + weather.width) {
+		cpuMonitor.y = std::min(cpuMonitor.y, weather.y - gap - cpuMonitor.height);
+	}
+	if (foundWorkArea) {
+		cpuMonitor.y = std::max(cpuMonitor.y, static_cast<int>(work.top));
+		}
+
+		WidgetConfiguration gpuMonitor = cpuMonitor;
+		gpuMonitor.id = L"gpu-1";
+		gpuMonitor.type = L"gpu-monitor";
+		gpuMonitor.x = cpuMonitor.x - gap - gpuMonitor.width;
+		if (foundWorkArea && gpuMonitor.x < work.left) {
+			gpuMonitor.x = monitor.x;
+			const int upperMonitorEdge = cpuMonitor.x == monitor.x ? cpuMonitor.y : monitor.y;
+			gpuMonitor.y = std::max(upperMonitorEdge - gap - gpuMonitor.height, static_cast<int>(work.top));
+		}
+
+		return Configuration({ std::move(clock), std::move(weather), std::move(monitor), std::move(cpuMonitor), std::move(gpuMonitor) });
 	}
 
 }

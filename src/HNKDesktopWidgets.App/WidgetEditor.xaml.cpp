@@ -37,7 +37,7 @@ namespace winrt::HNKDesktopWidgets::implementation {
 			}
 			text += L"\n";
 		}
-		text += L"\nThe editor does not modify widgets yet. Each configured widget opens in its own window. The clock redraws when the displayed time changes, and weather redraws when a new reading arrives.";
+		text += L"\nThis editor shows the default configuration. Each configured widget opens in its own window.";
 		BodyText().Text(text);
 	}
 
