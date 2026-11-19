@@ -4,6 +4,7 @@ x64/
 investigation/
 investigate/
 build/
+publish/
 x86/
 ARM/
 ARM64/

@@ -10,10 +10,27 @@
     <UseDebugLibraries Condition="'$(Configuration)'!='Debug'">false</UseDebugLibraries>
     <!-- Output directory is $(HNKDesktopWidgetsRoot)build\, which is
          D:\Repository\HNKWallPaper\HNKDesktopWidgets\build\ in this tree.
-         Set before the VC toolset so OutDirWasSpecified stays true. -->
-    <OutDir>$(HNKDesktopWidgetsRoot)build\</OutDir>
-    <IntDir>$(HNKDesktopWidgetsRoot)build\obj\$(MSBuildProjectName)\$(Platform)\$(Configuration)\</IntDir>
+         Set before the VC toolset so OutDirWasSpecified stays true.
+         HNKSelfContainedPublish=true writes a separate /MT + Windows App SDK
+         self-contained drop to publish\ and does not reuse build\. -->
+    <OutDir Condition="'$(HNKSelfContainedPublish)'!='true'">$(HNKDesktopWidgetsRoot)build\</OutDir>
+    <IntDir Condition="'$(HNKSelfContainedPublish)'!='true'">$(HNKDesktopWidgetsRoot)build\obj\$(MSBuildProjectName)\$(Platform)\$(Configuration)\</IntDir>
   </PropertyGroup>
+
+  <PropertyGroup Condition="'$(HNKSelfContainedPublish)'=='true'">
+    <OutDir Condition="'$(MSBuildProjectName)'=='HNKDesktopWidgets.App'">$(HNKDesktopWidgetsRoot)publish\</OutDir>
+    <OutDir Condition="'$(MSBuildProjectName)'!='HNKDesktopWidgets.App'">$(HNKDesktopWidgetsRoot)build\obj-publish\lib\</OutDir>
+    <IntDir>$(HNKDesktopWidgetsRoot)build\obj-publish\$(MSBuildProjectName)\$(Platform)\$(Configuration)\</IntDir>
+    <WindowsAppSDKSelfContained Condition="'$(MSBuildProjectName)'=='HNKDesktopWidgets.App'">true</WindowsAppSDKSelfContained>
+    <WindowsAppSdkBootstrapInitialize Condition="'$(MSBuildProjectName)'=='HNKDesktopWidgets.App'">false</WindowsAppSdkBootstrapInitialize>
+  </PropertyGroup>
+
+  <ItemDefinitionGroup Condition="'$(HNKSelfContainedPublish)'=='true'">
+    <ClCompile>
+      <RuntimeLibrary Condition="'$(UseDebugLibraries)'=='true'">MultiThreadedDebug</RuntimeLibrary>
+      <RuntimeLibrary Condition="'$(UseDebugLibraries)'!='true'">MultiThreaded</RuntimeLibrary>
+    </ClCompile>
+  </ItemDefinitionGroup>
 
   <ItemDefinitionGroup>
     <ClCompile>
