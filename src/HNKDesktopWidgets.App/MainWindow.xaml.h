@@ -26,10 +26,15 @@ namespace winrt::HNKDesktopWidgets::implementation {
 		void OnOpenEditor(Windows::Foundation::IInspectable const& sender, Microsoft::UI::Xaml::RoutedEventArgs const& args);
 
 	private:
+		static LRESULT CALLBACK TraySubclassProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR subclassId, DWORD_PTR reference);
+		void RestoreFromTray(HWND window);
+		void ShowTrayMenu(HWND window);
 		void RefreshStatus();
 
 		mw::core::Application* host_ = nullptr;
 		Microsoft::UI::Xaml::DispatcherTimer timer_{ nullptr };
+		UINT taskbarCreatedMessage_ = 0;
+		bool inTray_ = false;
 	};
 
 }

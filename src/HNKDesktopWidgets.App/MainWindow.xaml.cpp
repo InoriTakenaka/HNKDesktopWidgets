@@ -9,13 +9,62 @@
 #include "SettingsPage.xaml.h"
 #include "WidgetEditor.xaml.h"
 
+#include <commctrl.h>
+#include <microsoft.ui.xaml.window.h>
+#include <shellapi.h>
+
 #include <chrono>
 
 namespace winrt::HNKDesktopWidgets::implementation {
+	namespace {
+
+		constexpr UINT kTrayMessage = WM_APP + 1;
+		constexpr UINT kTrayIconId = 1;
+		constexpr UINT_PTR kTraySubclassId = 1;
+		constexpr UINT kOpenCommand = 1;
+		constexpr UINT kExitCommand = 2;
+
+		NOTIFYICONDATAW TrayIconData(HWND window) {
+			NOTIFYICONDATAW icon{};
+			icon.cbSize = sizeof(icon);
+			icon.hWnd = window;
+			icon.uID = kTrayIconId;
+			return icon;
+		}
+
+		bool AddTrayIcon(HWND window) {
+			auto icon = TrayIconData(window);
+			icon.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP | NIF_SHOWTIP;
+			icon.uCallbackMessage = kTrayMessage;
+			icon.hIcon = reinterpret_cast<HICON>(GetClassLongPtrW(window, GCLP_HICONSM));
+			if (icon.hIcon == nullptr) {
+				icon.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+			}
+			wcscpy_s(icon.szTip, L"NYX Desktop Widgets");
+			if (!Shell_NotifyIconW(NIM_ADD, &icon)) {
+				return false;
+			}
+			icon.uVersion = NOTIFYICON_VERSION_4;
+			if (Shell_NotifyIconW(NIM_SETVERSION, &icon)) {
+				return true;
+			}
+			Shell_NotifyIconW(NIM_DELETE, &icon);
+			return false;
+		}
+
+	}
+
 	MainWindow::MainWindow() {
 		InitializeComponent();
 		Title(L"NYX Desktop Widgets");
 		AppWindow().Resize({ 1080, 760 });
+
+		HWND window = nullptr;
+		const auto nativeWindow = m_inner.try_as<::IWindowNative>();
+		if (nativeWindow && SUCCEEDED(nativeWindow->get_WindowHandle(&window)) && window != nullptr) {
+			taskbarCreatedMessage_ = RegisterWindowMessageW(L"TaskbarCreated");
+			SetWindowSubclass(window, TraySubclassProc, kTraySubclassId, reinterpret_cast<DWORD_PTR>(this));
+		}
 
 		Closed([this](auto&&, auto&&) {
 			if (timer_ != nullptr) {
@@ -26,6 +75,79 @@ namespace winrt::HNKDesktopWidgets::implementation {
 				host_ = nullptr;
 			}
 		});
+	}
+
+	LRESULT CALLBACK MainWindow::TraySubclassProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR subclassId, DWORD_PTR reference) {
+		auto& self = *reinterpret_cast<MainWindow*>(reference);
+		if (message == WM_SYSCOMMAND && (wparam & 0xFFF0) == SC_MINIMIZE) {
+			if (!self.inTray_ && AddTrayIcon(window)) {
+				self.inTray_ = true;
+				ShowWindow(window, SW_HIDE);
+				return 0;
+			}
+		} else if (message == kTrayMessage && self.inTray_ && HIWORD(lparam) == kTrayIconId) {
+			switch (LOWORD(lparam)) {
+			case WM_LBUTTONDBLCLK:
+			case NIN_KEYSELECT:
+				self.RestoreFromTray(window);
+				break;
+			case WM_CONTEXTMENU:
+				self.ShowTrayMenu(window);
+				break;
+			}
+			return 0;
+		} else if (message == WM_NCDESTROY) {
+			if (self.inTray_) {
+				auto icon = TrayIconData(window);
+				Shell_NotifyIconW(NIM_DELETE, &icon);
+			}
+			RemoveWindowSubclass(window, TraySubclassProc, subclassId);
+		} else if (self.taskbarCreatedMessage_ != 0 && message == self.taskbarCreatedMessage_ && self.inTray_) {
+			if (!AddTrayIcon(window)) {
+				self.RestoreFromTray(window);
+			}
+		}
+		return DefSubclassProc(window, message, wparam, lparam);
+	}
+
+	void MainWindow::RestoreFromTray(HWND window) {
+		inTray_ = false;
+		auto icon = TrayIconData(window);
+		Shell_NotifyIconW(NIM_DELETE, &icon);
+		ShowWindow(window, SW_SHOW);
+		SetForegroundWindow(window);
+	}
+
+	void MainWindow::ShowTrayMenu(HWND window) {
+		const HMENU menu = CreatePopupMenu();
+		if (menu == nullptr) {
+			return;
+		}
+		AppendMenuW(menu, MF_STRING, kOpenCommand, L"Open NYX Desktop Widgets");
+		AppendMenuW(menu, MF_STRING, kExitCommand, L"Exit");
+		SetMenuDefaultItem(menu, kOpenCommand, FALSE);
+
+		POINT anchor{};
+		NOTIFYICONIDENTIFIER icon{ sizeof(icon), window, kTrayIconId, {} };
+		RECT bounds{};
+		if (SUCCEEDED(Shell_NotifyIconGetRect(&icon, &bounds))) {
+			anchor = { bounds.left, bounds.top };
+		} else {
+			GetCursorPos(&anchor);
+		}
+		SetForegroundWindow(window);
+		const UINT command = TrackPopupMenuEx(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON,
+		    anchor.x, anchor.y, window, nullptr);
+		DestroyMenu(menu);
+		PostMessageW(window, WM_NULL, 0, 0);
+		if (command == kOpenCommand) {
+			RestoreFromTray(window);
+		} else if (command == kExitCommand) {
+			PostMessageW(window, WM_CLOSE, 0, 0);
+		} else {
+			auto data = TrayIconData(window);
+			Shell_NotifyIconW(NIM_SETFOCUS, &data);
+		}
 	}
 
 	void MainWindow::SetHost(mw::core::Application* host) {
