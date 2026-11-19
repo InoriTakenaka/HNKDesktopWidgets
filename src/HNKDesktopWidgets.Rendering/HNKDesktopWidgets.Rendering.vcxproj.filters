@@ -10,4 +10,9 @@
     <ClCompile Include="D2DRenderer.cpp" />
     <ClCompile Include="DirectWriteRenderer.cpp" />
   </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="SkinDefinition.h" />
+    <ClInclude Include="WidgetFrameRenderer.h" />
+    <ClCompile Include="WidgetFrameRenderer.cpp" />
+  </ItemGroup>
 </Project>

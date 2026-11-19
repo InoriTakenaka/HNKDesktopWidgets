@@ -40,7 +40,7 @@ namespace mw::platform {
 		return TransparencyEnabled();
 	}
 
-	SystemBackdropResult ApplyDesktopAcrylic(HWND window, bool enabled) {
+	SystemBackdropResult ApplyDesktopAcrylic(HWND window, bool enabled, bool customCorners) {
 		SystemBackdropResult result;
 		result.supported = IsDesktopAcrylicSupported();
 
@@ -48,10 +48,14 @@ namespace mw::platform {
 		DwmSetWindowAttribute(window, DWMWA_SYSTEMBACKDROP_TYPE, &type, sizeof(type));
 		const BOOL useHostBackdrop = enabled ? TRUE : FALSE;
 		DwmSetWindowAttribute(window, DWMWA_USE_HOSTBACKDROPBRUSH, &useHostBackdrop, sizeof(useHostBackdrop));
-		const MARGINS margins = enabled ? MARGINS{ -1, -1, -1, -1 } : MARGINS{ 0, 0, 0, 0 };
+		// Composition owns the whole custom card, including its transparent halo.
+		// Extending the native frame behind it fills that halo with the DWM frame color.
+		const MARGINS margins = enabled && !customCorners ? MARGINS{ -1, -1, -1, -1 } : MARGINS{ 0, 0, 0, 0 };
 		DwmExtendFrameIntoClientArea(window, &margins);
+		const COLORREF border = customCorners ? DWMWA_COLOR_NONE : DWMWA_COLOR_DEFAULT;
+		DwmSetWindowAttribute(window, DWMWA_BORDER_COLOR, &border, sizeof(border));
 
-		const DWM_WINDOW_CORNER_PREFERENCE corners = enabled ? DWMWCP_ROUND : DWMWCP_DONOTROUND;
+		const DWM_WINDOW_CORNER_PREFERENCE corners = enabled && !customCorners ? DWMWCP_ROUND : DWMWCP_DONOTROUND;
 		DwmSetWindowAttribute(window, DWMWA_WINDOW_CORNER_PREFERENCE, &corners, sizeof(corners));
 		result.active = false;
 		return result;

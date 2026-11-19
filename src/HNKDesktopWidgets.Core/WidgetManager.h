@@ -33,6 +33,8 @@ namespace mw::core {
 		void Destroy(std::wstring_view id);
 
 		void SetAcrylicEnabled(bool enabled);
+		void SetSkin(const rendering::SkinDefinition& skin);
+		std::wstring_view SkinId() const noexcept { return skinId_; }
 		const AcrylicSettings& Acrylic() const noexcept { return acrylic_; }
 		bool AcrylicActive() const;
 		std::vector<WidgetHostStatus> Statuses() const;
@@ -40,6 +42,7 @@ namespace mw::core {
 	private:
 		WidgetRegistry& registry_;
 		AcrylicSettings acrylic_{};
+		std::wstring skinId_ = L"default";
 		std::vector<std::unique_ptr<WidgetWindow>> windows_;
 		std::function<void()> statusHandler_;
 		std::function<void(const std::wstring&)> closeHandler_;

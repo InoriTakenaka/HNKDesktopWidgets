@@ -20,6 +20,6 @@ namespace mw::platform {
 
 	// Reports whether this OS allows a translucent backdrop, and clears DWM's own
 	// system backdrop so the composition blur behind the swap chain stays visible.
-	SystemBackdropResult ApplyDesktopAcrylic(HWND window, bool enabled);
+	SystemBackdropResult ApplyDesktopAcrylic(HWND window, bool enabled, bool customCorners = false);
 
 }

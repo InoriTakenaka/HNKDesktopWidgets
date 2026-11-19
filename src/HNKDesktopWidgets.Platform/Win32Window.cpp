@@ -82,15 +82,41 @@ namespace mw::platform {
 		handler_ = std::move(handler);
 	}
 
+	int Win32Window::FrameInsetPixels() const noexcept {
+		const UINT dpi = GetDpiForWindow(hwnd_);
+		return MulDiv(frameInset_, dpi == 0 ? 96 : static_cast<int>(dpi), 96);
+	}
+
+	bool Win32Window::SetFrameInset(int dip) {
+		if (frameInset_ == dip) {
+			return true;
+		}
+		RECT rect{};
+		if (!GetWindowRect(hwnd_, &rect)) {
+			return false;
+		}
+		const int oldDip = frameInset_;
+		const int oldInset = FrameInsetPixels();
+		frameInset_ = dip;
+		const int delta = FrameInsetPixels() - oldInset;
+		if (!SetWindowPos(hwnd_, nullptr, rect.left - delta, rect.top - delta,
+		    rect.right - rect.left + 2 * delta, rect.bottom - rect.top + 2 * delta, SWP_NOZORDER | SWP_NOACTIVATE)) {
+			frameInset_ = oldDip;
+			return false;
+		}
+		return true;
+	}
+
 	LRESULT Win32Window::HitTest(int x, int y) const {
 		RECT rect{};
 		GetWindowRect(hwnd_, &rect);
 		const UINT dpi = GetDpiForWindow(hwnd_);
 		const int border = std::max(6, MulDiv(8, dpi == 0 ? 96 : static_cast<int>(dpi), 96));
-		const bool left = x < rect.left + border;
-		const bool right = x >= rect.right - border;
-		const bool top = y < rect.top + border;
-		const bool bottom = y >= rect.bottom - border;
+		const int inset = FrameInsetPixels();
+		const bool left = x >= rect.left + inset - border && x < rect.left + inset + border;
+		const bool right = x < rect.right - inset + border && x >= rect.right - inset - border;
+		const bool top = y >= rect.top + inset - border && y < rect.top + inset + border;
+		const bool bottom = y < rect.bottom - inset + border && y >= rect.bottom - inset - border;
 		if (top && left) {
 			return HTTOPLEFT;
 		}
@@ -146,8 +172,9 @@ namespace mw::platform {
 				auto* info = reinterpret_cast<MINMAXINFO*>(lparam);
 				const UINT dpi = GetDpiForWindow(hwnd);
 				const int scale = dpi == 0 ? 96 : static_cast<int>(dpi);
-				info->ptMinTrackSize.x = MulDiv(window->minWidth_, scale, 96);
-				info->ptMinTrackSize.y = MulDiv(window->minHeight_, scale, 96);
+				const int frame = 2 * window->FrameInsetPixels();
+				info->ptMinTrackSize.x = MulDiv(window->minWidth_, scale, 96) + frame;
+				info->ptMinTrackSize.y = MulDiv(window->minHeight_, scale, 96) + frame;
 				return 0;
 			}
 			if (message == WM_MOUSEACTIVATE) {

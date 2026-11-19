@@ -14,4 +14,8 @@
     <ClCompile Include="SystemBackdrop.cpp" />
     <ClCompile Include="Win32Window.cpp" />
   </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="AppearanceSettingsStore.h" />
+    <ClCompile Include="AppearanceSettingsStore.cpp" />
+  </ItemGroup>
 </Project>

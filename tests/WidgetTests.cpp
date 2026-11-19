@@ -1,12 +1,19 @@
 #include "BuiltInWidgets.h"
+#include "AppearanceSettingsStore.h"
 #include "ClockWidget.h"
 #include "Configuration.h"
 #include "SystemBackdrop.h"
+#include "SkinDefinition.h"
 #include "SystemMonitorWidget.h"
 #include "WeatherData.h"
 #include "WeatherWidget.h"
 #include "WidgetRegistry.h"
 #include "WidgetWindow.h"
+#include "WidgetFrameRenderer.h"
+#include "CompositionManager.h"
+#include "Win32Window.h"
+
+#include <dwmapi.h>
 
 #include <cmath>
 #include <cstdio>
@@ -192,15 +199,135 @@ namespace {
 		clock->SetClickThrough(false);
 		Expect(SendMessageW(clockHwnd, WM_NCHITTEST, 0, CenterPoint(clockHwnd)) == HTCAPTION, "click-through can be turned off");
 
+		RECT original{};
+		GetWindowRect(clockHwnd, &original);
+		const int dpi = static_cast<int>(GetDpiForWindow(clockHwnd));
+		const int inset = MulDiv(32, dpi == 0 ? 96 : dpi, 96);
+		acrylic.enabled = false;
+		clock->ApplyAcrylic(acrylic);
+		const int paintsBeforeSkin = clock->Status().paints;
+		clock->ApplySkin(*mw::rendering::FindSkin(L"neon-pink"));
+		Pump(350);
+		RECT expanded{};
+		GetWindowRect(clockHwnd, &expanded);
+		InflateRect(&expanded, -inset, -inset);
+		Expect(EqualRect(&original, &expanded), "skin switch preserves the card rectangle");
+		Expect(clock->Handle() == clockHwnd && clock->Status().skinId == L"neon-pink", "the existing widget adopts the skin");
+		Expect(clock->Status().paints > paintsBeforeSkin && !clock->Status().visualFallback,
+		    "neon effects render with the solid background");
+		const LPARAM edge = MAKELPARAM(static_cast<SHORT>(expanded.left),
+		    static_cast<SHORT>((expanded.top + expanded.bottom) / 2));
+		Expect(SendMessageW(clockHwnd, WM_NCHITTEST, 0, edge) == HTLEFT, "neon card edge resizes the widget");
+		Expect(weather->Status().skinId == L"default", "applying a skin to a host does not alter another host");
+		clock->Hide();
+		clock->ApplySkin(*mw::rendering::FindSkin(L"default"));
+		RECT restored{};
+		GetWindowRect(clockHwnd, &restored);
+		Expect(EqualRect(&original, &restored) && !clock->Visible(), "a hidden widget restores its default geometry without showing");
+
 		const HWND survivingWeather = weatherHwnd;
 		clock.reset();
 		Expect(IsWindow(clockHwnd) == FALSE, "destroying the clock destroys only its HWND");
 		Expect(IsWindow(survivingWeather) != FALSE && IsWindowVisible(survivingWeather) != FALSE, "destroying the clock leaves the weather widget open");
 	}
 
+	void CheckAppearanceSettings() {
+		const std::wstring key = L"Software\\HNKDesktopWidgets.Tests-" + std::to_wstring(GetCurrentProcessId()) +
+		    L"-" + std::to_wstring(GetTickCount64());
+		const mw::platform::AppearanceSettingsStore store(key.c_str());
+		Expect(store.LoadSkin().empty(), "missing appearance settings have no skin");
+		Expect(store.SaveSkin(L"neon-pink") && store.LoadSkin() == L"neon-pink", "the skin selection is written and read");
+		Expect(store.SaveSkin(L"unknown") && mw::rendering::FindSkin(store.LoadSkin()) == nullptr, "unknown skin IDs are rejected");
+		RegDeleteKeyW(HKEY_CURRENT_USER, key.c_str());
+		const auto invalidKey = key + L"\\" + std::wstring(33000, L'x');
+		Expect(!mw::platform::AppearanceSettingsStore(invalidKey.c_str()).SaveSkin(L"default"), "save failure is reported");
+	}
+
+	void CheckGlassPixels() {
+		// Read back the composed foreground, not a screenshot: the card must leave
+		// enough alpha for the backdrop and its outer margin must stay transparent.
+		mw::platform::Win32Window window(0, 0, 640, 480, L"Skin pixel test");
+		mw::rendering::CompositionManager composition;
+		composition.Initialize(window.Handle());
+		auto* context = composition.DeviceContext();
+		mw::rendering::WidgetFrameRenderer frame(context);
+		const auto& skin = *mw::rendering::FindSkin(L"neon-pink");
+		Microsoft::WRL::ComPtr<ID2D1Image> image;
+		context->GetTarget(&image);
+		Microsoft::WRL::ComPtr<ID2D1Bitmap1> target;
+		if (FAILED(image.As(&target))) {
+			Expect(false, "pixel test target is a bitmap");
+			return;
+		}
+		const auto size = target->GetPixelSize();
+		Microsoft::WRL::ComPtr<ID2D1Bitmap1> readback;
+		const auto properties = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+		    target->GetPixelFormat());
+		if (FAILED(context->CreateBitmap(size, nullptr, 0, properties, &readback))) {
+			Expect(false, "pixel readback surface is created");
+			return;
+		}
+		for (float dpi : { 96.0f, 144.0f, 192.0f }) {
+			context->SetDpi(dpi, dpi);
+			for (bool glass : { true, false, true }) {
+				for (int pass = 0; pass < 2; ++pass) {
+					Expect(!frame.Draw(skin, skin.inset, glass, false, {}, 0, {}, [](auto&) {}),
+					    "glass and solid effects render without fallback at each DPI");
+					if (FAILED(readback->CopyFromBitmap(nullptr, target.Get(), nullptr))) {
+						Expect(false, "foreground pixels can be copied");
+						continue;
+					}
+					D2D1_MAPPED_RECT mapped{};
+					if (FAILED(readback->Map(D2D1_MAP_OPTIONS_READ, &mapped))) {
+						Expect(false, "foreground pixels can be mapped");
+						continue;
+					}
+					const auto* center = mapped.bits + (size.height / 2) * mapped.pitch + (size.width / 2) * 4;
+					Expect(mapped.bits[3] == 0, "outer corner is transparent, not an opaque white frame");
+					Expect(glass ? center[3] >= 25 && center[3] <= 40 : center[3] == 255,
+					    "glass tint remains faint without interior shadow; solid fallback is opaque");
+					Expect(center[2] > center[1] && center[0] > center[1], "card tint is pale pink");
+					readback->Unmap();
+				}
+			}
+		}
+		mw::platform::ApplyDesktopAcrylic(window.Handle(), true, true);
+		COLORREF border{};
+		if (SUCCEEDED(DwmGetWindowAttribute(window.Handle(), DWMWA_BORDER_COLOR, &border, sizeof(border)))) {
+			Expect(border == DWMWA_COLOR_NONE, "custom card suppresses the native DWM border");
+		}
+	}
+
 }
 
-int main() {
+int main(int argc, char** argv) {
+	// Optional interactive render fixture. Expose an ordinary taskbar window so
+	// window capture tools can inspect the same host used by desktop tool windows.
+	if (argc == 2 && std::strcmp(argv[1], "--preview-neon") == 0) {
+		mw::core::WidgetConfiguration config;
+		config.id = L"preview-memory";
+		config.type = L"system-monitor";
+		config.x = 100;
+		config.y = 100;
+		config.width = 360;
+		config.height = 220;
+		mw::core::AcrylicSettings acrylic;
+		acrylic.enabled = true;
+		mw::core::WidgetWindow preview(std::make_unique<mw::widgets::SystemMonitorWidget>(config), config, acrylic, L"neon-pink");
+		const auto hwnd = preview.Handle();
+		const auto style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+		SetWindowLongPtrW(hwnd, GWL_EXSTYLE, (style & ~WS_EX_TOOLWINDOW) | WS_EX_APPWINDOW);
+		SetWindowTextW(hwnd, L"Neon glass render preview");
+		preview.SetCloseHandler([] { PostQuitMessage(0); });
+		preview.Show();
+		MSG message{};
+		while (GetMessageW(&message, nullptr, 0, 0) > 0) {
+			TranslateMessage(&message);
+			DispatchMessageW(&message);
+		}
+		return 0;
+	}
+	CheckAppearanceSettings();
 	const mw::core::Configuration configuration = mw::core::Configuration::LoadDefault();
 	Expect(configuration.Widgets().size() == 2, "default configuration contains the clock and weather widgets");
 	Expect(configuration.Widgets().front().type == L"clock", "the first default widget is a clock");
@@ -375,6 +502,7 @@ int main() {
 	}
 
 	try {
+		CheckGlassPixels();
 		CheckWindows();
 	} catch (const std::exception& exception) {
 		std::fprintf(stderr, "Window check failed: %s\n", exception.what());

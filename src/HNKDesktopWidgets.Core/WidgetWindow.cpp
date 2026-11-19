@@ -1,7 +1,7 @@
 #include "WidgetWindow.h"
 
 #include "CompositionManager.h"
-#include "D2DRenderer.h"
+#include "WidgetFrameRenderer.h"
 #include "DirectWriteRenderer.h"
 #include "InputManager.h"
 #include "Win32Window.h"
@@ -24,7 +24,8 @@ namespace mw::core {
 
 	}
 
-	WidgetWindow::WidgetWindow(std::unique_ptr<Widget> widget, const WidgetConfiguration& configuration, const AcrylicSettings& globalAcrylic)
+	WidgetWindow::WidgetWindow(std::unique_ptr<Widget> widget, const WidgetConfiguration& configuration, const AcrylicSettings& globalAcrylic,
+	    std::wstring_view skinId)
 	    : widget_(std::move(widget)), override_(configuration.acrylic), resolved_(ResolveAcrylic(globalAcrylic, override_)) {
 		if (widget_ == nullptr) {
 			throw std::invalid_argument("A widget window requires a widget.");
@@ -38,13 +39,17 @@ namespace mw::core {
 			    std::wstring(widget_->Type()),
 			    240,
 			    160);
+			skin_ = rendering::FindSkin(skinId);
+			if (skin_ == nullptr || !window_->SetFrameInset(static_cast<int>(skin_->inset))) {
+				skin_ = &rendering::BuiltInSkins.front();
+			}
 			window_->SetMessageHandler([this](HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
 				return HandleMessage(hwnd, message, wparam, lparam);
 			});
 			input_ = std::make_unique<platform::InputManager>();
 			composition_ = std::make_unique<rendering::CompositionManager>();
 			composition_->Initialize(window_->Handle());
-			renderer_ = std::make_unique<rendering::D2DRenderer>(composition_->DeviceContext());
+			renderer_ = std::make_unique<rendering::WidgetFrameRenderer>(composition_->DeviceContext());
 			text_ = std::make_unique<rendering::DirectWriteRenderer>();
 			text_->Initialize();
 			widget_->SetRedrawHandler([this] {
@@ -117,6 +122,21 @@ namespace mw::core {
 		RefreshBackdrop();
 	}
 
+	void WidgetWindow::ApplySkin(const rendering::SkinDefinition& skin) {
+		if (skin_ == &skin) {
+			return;
+		}
+		if (!window_->SetFrameInset(static_cast<int>(skin.inset))) {
+			lastError_ = "Could not size the widget for the selected skin.";
+			Publish();
+			return;
+		}
+		skin_ = &skin;
+		renderer_->Invalidate();
+		visualFallback_ = false;
+		RefreshBackdrop();
+	}
+
 	void WidgetWindow::SetStatusHandler(std::function<void()> handler) {
 		statusHandler_ = std::move(handler);
 	}
@@ -142,6 +162,8 @@ namespace mw::core {
 			status.topmost = (status.exStyle & WS_EX_TOPMOST) != 0;
 		}
 		status.clickThrough = ClickThrough();
+		status.skinId = skin_->id;
+		status.visualFallback = visualFallback_ || (resolved_.enabled && backdropResolved_ && !backdrop_.active);
 		status.acrylicRequested = resolved_.enabled;
 		status.acrylicSupported = backdrop_.supported;
 		status.acrylicActive = backdrop_.active;
@@ -191,10 +213,18 @@ namespace mw::core {
 		if (window_ == nullptr) {
 			return;
 		}
-		backdrop_ = platform::ApplyDesktopAcrylic(window_->Handle(), resolved_.enabled);
+		backdrop_ = platform::ApplyDesktopAcrylic(window_->Handle(), resolved_.enabled, skin_->inset > 0);
 		backdrop_.active = resolved_.enabled && backdrop_.supported && composition_ != nullptr && composition_->HasBlurBackdrop();
+		UpdateBackdropLayout();
 		InvalidateRect(window_->Handle(), nullptr, FALSE);
 		Publish();
+	}
+
+	void WidgetWindow::UpdateBackdropLayout() {
+		if (composition_ != nullptr) {
+			composition_->SetBackdropLayout(window_->FrameInsetPixels(), skin_->radius, GetDpiForWindow(window_->Handle()),
+			    resolved_.enabled && backdrop_.supported);
+		}
 	}
 
 	void WidgetWindow::OnRedrawRequested() {
@@ -206,30 +236,15 @@ namespace mw::core {
 	}
 
 	void WidgetWindow::PaintFrame() {
-		renderer_->BeginDraw();
 		const bool wantGlass = resolved_.enabled && backdrop_.supported;
 		const bool glass = wantGlass && composition_->HasBlurBackdrop();
 		backdrop_.active = glass;
-		if (wantGlass) {
-			renderer_->Clear(0.0f, 0.0f, 0.0f, 0.0f);
-			if (glass) {
-				renderer_->FillRectangle(
-				    0.0f,
-				    0.0f,
-				    renderer_->Width(),
-				    renderer_->Height(),
-				    resolved_.tintRed,
-				    resolved_.tintGreen,
-				    resolved_.tintBlue,
-				    resolved_.tintOpacity);
-			}
-			renderer_->SetPalette(Rgb(0.10f, 0.12f, 0.16f), Rgb(0.28f, 0.32f, 0.38f), Rgb(0.00f, 0.45f, 0.84f));
-		} else {
-			renderer_->Clear(resolved_.fallbackRed, resolved_.fallbackGreen, resolved_.fallbackBlue, 1.0f);
-			renderer_->SetPalette(Rgb(0.96f, 0.97f, 0.98f), Rgb(0.76f, 0.80f, 0.86f), Rgb(0.55f, 0.80f, 1.0f));
-		}
-		widget_->Paint(*renderer_, *text_);
-		renderer_->EndDraw();
+		const UINT dpi = GetDpiForWindow(window_->Handle());
+		const float inset = window_->FrameInsetPixels() * 96.0f / (dpi == 0 ? 96 : dpi);
+		visualFallback_ = renderer_->Draw(*skin_, inset, glass, wantGlass && !backdropResolved_,
+		    Rgb(resolved_.tintRed, resolved_.tintGreen, resolved_.tintBlue), resolved_.tintOpacity,
+		    Rgb(resolved_.fallbackRed, resolved_.fallbackGreen, resolved_.fallbackBlue),
+		    [this](auto& renderer) { widget_->Paint(renderer, *text_); });
 		composition_->Present();
 		++paints_;
 	}
@@ -334,6 +349,7 @@ namespace mw::core {
 			}
 			return 0;
 		case WM_APP + 22:
+			backdropResolved_ = true;
 			if (wparam == 0) {
 				lastError_ = "The blurred backdrop could not be created.";
 			}
@@ -376,6 +392,7 @@ namespace mw::core {
 			if (composition_ != nullptr && LOWORD(lparam) > 0 && HIWORD(lparam) > 0) {
 				try {
 					composition_->Resize(LOWORD(lparam), HIWORD(lparam));
+					UpdateBackdropLayout();
 					InvalidateRect(window, nullptr, FALSE);
 				} catch (const std::exception& exception) {
 					lastError_ = exception.what();
@@ -393,6 +410,8 @@ namespace mw::core {
 			    suggested->right - suggested->left,
 			    suggested->bottom - suggested->top,
 			    SWP_NOZORDER | SWP_NOACTIVATE);
+			UpdateBackdropLayout();
+			InvalidateRect(window, nullptr, FALSE);
 			return 0;
 		}
 		case WM_SETTINGCHANGE:

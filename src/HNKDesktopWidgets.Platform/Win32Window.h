@@ -31,6 +31,8 @@ namespace mw::platform {
 		bool ClickThrough() const noexcept { return clickThrough_; }
 		void SetClickThrough(bool enabled);
 		void SetMessageHandler(MessageHandler handler);
+		bool SetFrameInset(int dip);
+		int FrameInsetPixels() const noexcept;
 
 	private:
 		static LRESULT CALLBACK WndProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam);
@@ -41,6 +43,7 @@ namespace mw::platform {
 		bool clickThrough_ = false;
 		int minWidth_ = 220;
 		int minHeight_ = 150;
+		int frameInset_ = 0;
 		MessageHandler handler_;
 	};
 

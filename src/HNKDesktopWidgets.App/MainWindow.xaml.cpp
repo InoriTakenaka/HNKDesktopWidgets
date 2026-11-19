@@ -30,6 +30,17 @@ namespace winrt::HNKDesktopWidgets::implementation {
 	}
 
 	void MainWindow::SetHost(mw::core::Application* host) {
+		int selected = -1;
+		for (const auto& [id, name] : mw::core::Application::AvailableSkins()) {
+			Microsoft::UI::Xaml::Controls::ComboBoxItem item;
+			item.Tag(winrt::box_value(winrt::hstring(id)));
+			item.Content(winrt::box_value(winrt::hstring(name)));
+			if (host != nullptr && host->SkinId() == id) {
+				selected = static_cast<int>(SkinSelector().Items().Size());
+			}
+			SkinSelector().Items().Append(item);
+		}
+		SkinSelector().SelectedIndex(selected);
 		host_ = host;
 		RefreshStatus();
 
@@ -41,6 +52,18 @@ namespace winrt::HNKDesktopWidgets::implementation {
 		timer_.Start();
 	}
 
+	void MainWindow::OnSkinChanged(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Controls::SelectionChangedEventArgs const&) {
+		if (host_ == nullptr || !host_->Started()) {
+			return;
+		}
+		const auto item = SkinSelector().SelectedItem().try_as<Microsoft::UI::Xaml::Controls::ComboBoxItem>();
+		if (item) {
+			const auto id = winrt::unbox_value<winrt::hstring>(item.Tag());
+			SkinSaveStatus().Text(host_->SetSkin(id) ? L"" : L"Could not save the skin. It remains active for this session.");
+			RefreshStatus();
+		}
+	}
+
 	void MainWindow::RefreshStatus() {
 		if (host_ == nullptr) {
 			StatusText().Text(L"Widget host is not running.");
@@ -48,6 +71,7 @@ namespace winrt::HNKDesktopWidgets::implementation {
 		}
 		StatusText().Text(host_->StatusText());
 		const bool running = host_->Started();
+		SkinSelector().IsEnabled(running);
 		const bool hasClock = running && host_->HasWidget(L"clock");
 		const bool hasWeather = running && host_->HasWidget(L"weather");
 		ToggleButton().IsEnabled(hasClock);

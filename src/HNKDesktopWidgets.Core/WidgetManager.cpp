@@ -1,4 +1,5 @@
 #include "WidgetManager.h"
+#include "SkinDefinition.h"
 
 #include <utility>
 
@@ -26,10 +27,12 @@ namespace mw::core {
 	void WidgetManager::Load(const Configuration& configuration) {
 		Shutdown();
 		acrylic_ = configuration.Acrylic();
+		const auto* skin = rendering::FindSkin(configuration.SkinId());
+		skinId_ = skin ? skin->id : rendering::BuiltInSkins.front().id;
 		windows_.reserve(configuration.Widgets().size());
 		for (const WidgetConfiguration& widgetConfiguration : configuration.Widgets()) {
 			std::unique_ptr<Widget> widget = registry_.Create(widgetConfiguration);
-			auto window = std::make_unique<WidgetWindow>(std::move(widget), widgetConfiguration, acrylic_);
+			auto window = std::make_unique<WidgetWindow>(std::move(widget), widgetConfiguration, acrylic_, skinId_);
 			window->SetStatusHandler(statusHandler_);
 			const std::wstring id = window->Id();
 			window->SetCloseHandler([this, id] {
@@ -112,6 +115,13 @@ namespace mw::core {
 		acrylic_.enabled = enabled;
 		for (const auto& window : windows_) {
 			window->ApplyAcrylic(acrylic_);
+		}
+	}
+
+	void WidgetManager::SetSkin(const rendering::SkinDefinition& skin) {
+		skinId_ = skin.id;
+		for (const auto& window : windows_) {
+			window->ApplySkin(skin);
 		}
 	}
 

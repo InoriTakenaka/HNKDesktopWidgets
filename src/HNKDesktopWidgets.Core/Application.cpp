@@ -1,6 +1,8 @@
 #include "Application.h"
 
 #include "Configuration.h"
+#include "AppearanceSettingsStore.h"
+#include "SkinDefinition.h"
 #include "WidgetManager.h"
 
 #include <cstdint>
@@ -156,7 +158,11 @@ namespace mw::core {
 				PublishStatus();
 			});
 
-			const Configuration configuration = Configuration::LoadDefault();
+			Configuration configuration = Configuration::LoadDefault();
+			const auto savedSkin = platform::AppearanceSettingsStore{}.LoadSkin();
+			if (rendering::FindSkin(savedSkin)) {
+				configuration.SetSkinId(savedSkin);
+			}
 			state_->widgets.Load(configuration);
 			state_->widgets.ShowAll();
 			state_->started = true;
@@ -204,6 +210,28 @@ namespace mw::core {
 			state_->widgets.Destroy(id);
 		}
 		PublishStatus();
+	}
+
+	std::vector<std::pair<std::wstring_view, std::wstring_view>> Application::AvailableSkins() {
+		std::vector<std::pair<std::wstring_view, std::wstring_view>> options;
+		for (const auto& skin : rendering::BuiltInSkins) {
+			options.emplace_back(skin.id, skin.name);
+		}
+		return options;
+	}
+
+	std::wstring_view Application::SkinId() const noexcept {
+		return state_->widgets.SkinId();
+	}
+
+	bool Application::SetSkin(std::wstring_view id) {
+		const auto* skin = rendering::FindSkin(id);
+		if (!state_->started || skin == nullptr) {
+			return false;
+		}
+		state_->widgets.SetSkin(*skin);
+		PublishStatus();
+		return platform::AppearanceSettingsStore{}.SaveSkin(skin->id);
 	}
 
 	LRESULT CALLBACK Application::QueueProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
@@ -265,6 +293,8 @@ namespace mw::core {
 			const WidgetHostStatus& status = statuses[index];
 			const std::string prefix = "widget." + std::to_string(index) + ".";
 			stream << prefix << "id=" << Utf8(status.id) << '\n';
+			stream << prefix << "skin=" << Utf8(status.skinId) << '\n';
+			stream << prefix << "visual_fallback=" << Flag(status.visualFallback) << '\n';
 			stream << prefix << "type=" << Utf8(status.type) << '\n';
 			stream << prefix << "hwnd=0x" << std::hex << reinterpret_cast<std::uintptr_t>(status.window) << std::dec << '\n';
 			stream << prefix << "parent=0x" << std::hex << reinterpret_cast<std::uintptr_t>(status.parent) << std::dec << '\n';
@@ -329,6 +359,10 @@ namespace mw::core {
 				text += L"disabled, solid background.";
 			}
 			text += L"\nRedraw requests: " + std::to_wstring(status.redrawRequests);
+			text += L"\nSkin: " + status.skinId;
+			if (status.visualFallback) {
+				text += L" (visual fallback)";
+			}
 			text += L"\nPaints: " + std::to_wstring(status.paints);
 			text += L"\nDisplayed: " + status.text + L"\n";
 		}

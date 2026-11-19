@@ -14,6 +14,7 @@
 
 #include <atomic>
 #include <memory>
+#include <mutex>
 
 namespace mw::rendering {
 
@@ -28,6 +29,7 @@ namespace mw::rendering {
 		void Initialize(HWND window);
 		void CreateBackdrop();
 		void Resize(UINT width, UINT height);
+		void SetBackdropLayout(int insetPixels, float radiusDip, UINT dpi, bool enabled);
 		void Present();
 
 		ID2D1DeviceContext* DeviceContext() const noexcept { return deviceContext_.Get(); }
@@ -45,6 +47,16 @@ namespace mw::rendering {
 		void CreateDirect2D();
 		void CreateTargetBitmap();
 		void RunBackdropThread();
+		void QueueLayout();
+
+		struct BackdropLayout {
+			UINT width = 0, height = 0, dpi = 96;
+			int inset = 0;
+			float radius = 0;
+			bool enabled = false;
+		};
+		std::mutex layoutMutex_;
+		BackdropLayout layout_;
 
 		HWND window_ = nullptr;
 		UINT width_ = 0;

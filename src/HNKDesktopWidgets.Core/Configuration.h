@@ -2,6 +2,7 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace mw::core {
@@ -58,10 +59,13 @@ namespace mw::core {
 
 		const std::vector<WidgetConfiguration>& Widgets() const noexcept { return widgets_; }
 		const AcrylicSettings& Acrylic() const noexcept { return acrylic_; }
+		std::wstring_view SkinId() const noexcept { return skinId_; }
+		void SetSkinId(std::wstring_view id) { skinId_ = id; }
 
 	private:
 		std::vector<WidgetConfiguration> widgets_;
 		AcrylicSettings acrylic_;
+		std::wstring skinId_ = L"default";
 	};
 
 }

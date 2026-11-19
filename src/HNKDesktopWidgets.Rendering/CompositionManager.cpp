@@ -283,6 +283,11 @@ namespace mw::rendering {
 		if (composition_ != nullptr) {
 			return;
 		}
+		{
+			const std::scoped_lock lock(layoutMutex_);
+			layout_.width = width_;
+			layout_.height = height_;
+		}
 		composition_ = std::make_unique<CompositionState>();
 		composition_->thread = std::thread([this] {
 			RunBackdropThread();
@@ -316,13 +321,10 @@ namespace mw::rendering {
 			auto target = winrt::Windows::UI::Composition::Desktop::DesktopWindowTarget(rawTarget, winrt::take_ownership_from_abi);
 
 			auto root = compositor.CreateContainerVisual();
-			const winrt::Windows::Foundation::Numerics::float2 windowSize{
-			    static_cast<float>(width_),
-			    static_cast<float>(height_),
-			};
-			root.Size(windowSize);
 			target.Root(root);
 
+			auto backdrop = compositor.CreateSpriteVisual();
+			try {
 			constexpr float blurDeviation = 4.0f;
 			auto effect = Microsoft::WRL::Make<BackdropBlurEffect>(blurDeviation);
 			auto source = winrt::Windows::UI::Composition::CompositionEffectSourceParameter(L"backdrop");
@@ -344,9 +346,11 @@ namespace mw::rendering {
 			auto blurred = factory.CreateBrush();
 			blurred.SetSourceParameter(L"backdrop", compositor.CreateHostBackdropBrush());
 
-			auto backdrop = compositor.CreateSpriteVisual();
-			backdrop.Size(windowSize);
 			backdrop.Brush(blurred);
+			} catch (const winrt::hresult_error&) {
+				// The swap chain remains usable with the skin's solid background.
+			} catch (const std::exception&) {
+			}
 
 			winrt::com_ptr<ABI::Windows::UI::Composition::ICompositorInterop> compositorInterop;
 			ThrowIfFailed(winrt::get_unknown(compositor)->QueryInterface(
@@ -361,28 +365,52 @@ namespace mw::rendering {
 			    surfaceInterop.as<winrt::Windows::UI::Composition::ICompositionSurface>());
 			surfaceBrush.Stretch(winrt::Windows::UI::Composition::CompositionStretch::Fill);
 			auto content = compositor.CreateSpriteVisual();
-			content.Size(windowSize);
 			content.Brush(surfaceBrush);
 
 			root.Children().InsertAtBottom(backdrop);
 			root.Children().InsertAtTop(content);
-			blurAttached_.store(true);
-			PostMessageW(window, WM_APP + 22, 1, 0);
+			auto rectangle = compositor.CreateRoundedRectangleGeometry();
+			auto clip = compositor.CreateGeometricClip(rectangle);
+			const auto applyLayout = [&] {
+				BackdropLayout layout;
+				{
+					const std::scoped_lock lock(layoutMutex_);
+					layout = layout_;
+				}
+				const winrt::Windows::Foundation::Numerics::float2 size{
+				    static_cast<float>(layout.width), static_cast<float>(layout.height) };
+				root.Size(size);
+				content.Size(size);
+				backdrop.Size(size);
+				const float inset = static_cast<float>(layout.inset);
+				const float radius = layout.radius * layout.dpi / 96.0f;
+				rectangle.Offset({ inset, inset });
+				rectangle.Size({ std::max(0.0f, size.x - 2 * inset), std::max(0.0f, size.y - 2 * inset) });
+				rectangle.CornerRadius({ radius, radius });
+				if (layout.inset > 0) {
+					backdrop.Clip(clip);
+				} else {
+					backdrop.Clip(nullptr);
+				}
+				backdrop.IsVisible(layout.enabled);
+			};
+			applyLayout();
+			const bool hasBlur = backdrop.Brush() != nullptr;
+			blurAttached_.store(hasBlur);
+			PostMessageW(window, WM_APP + 22, hasBlur ? 1 : 0, 0);
 
 			while (GetMessageW(&message, nullptr, 0, 0) > 0) {
 				if (message.hwnd == nullptr && message.message == WM_APP + 1) {
-					const winrt::Windows::Foundation::Numerics::float2 size{
-					    static_cast<float>(LOWORD(message.wParam)),
-					    static_cast<float>(HIWORD(message.wParam)),
-					};
-					root.Size(size);
-					backdrop.Size(size);
-					content.Size(size);
+					applyLayout();
 					continue;
 				}
 				DispatchMessageW(&message);
 			}
+		} catch (const winrt::hresult_error&) {
+			blurAttached_.store(false);
+			PostMessageW(window, WM_APP + 22, 0, 0);
 		} catch (const std::exception& exception) {
+			blurAttached_.store(false);
 			composition_->error = exception.what();
 			PostMessageW(window, WM_APP + 22, 0, 0);
 		}
@@ -400,10 +428,28 @@ namespace mw::rendering {
 		targetBitmap_.Reset();
 		ThrowIfFailed(swapChain_->ResizeBuffers(0, width_, height_, DXGI_FORMAT_UNKNOWN, 0), "ResizeBuffers");
 		CreateTargetBitmap();
+		{
+			const std::scoped_lock lock(layoutMutex_);
+			layout_.width = width;
+			layout_.height = height;
+		}
+		QueueLayout();
+	}
+
+	void CompositionManager::SetBackdropLayout(int insetPixels, float radiusDip, UINT dpi, bool enabled) {
+		const UINT windowDpi = dpi == 0 ? 96 : dpi;
+		deviceContext_->SetDpi(static_cast<float>(windowDpi), static_cast<float>(windowDpi));
+		{
+			const std::scoped_lock lock(layoutMutex_);
+			layout_ = { width_, height_, windowDpi, insetPixels, radiusDip, enabled };
+		}
+		QueueLayout();
+	}
+
+	void CompositionManager::QueueLayout() {
 		const DWORD threadId = composition_ == nullptr ? 0 : composition_->threadId.load();
 		if (threadId != 0) {
-			const WPARAM packed = static_cast<WPARAM>(width_ & 0xFFFF) | (static_cast<WPARAM>(height_ & 0xFFFF) << 16);
-			PostThreadMessageW(threadId, WM_APP + 1, packed, 0);
+			PostThreadMessageW(threadId, WM_APP + 1, 0, 0);
 		}
 	}
 

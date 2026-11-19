@@ -16,7 +16,8 @@ namespace mw::platform {
 
 namespace mw::rendering {
 	class CompositionManager;
-	class D2DRenderer;
+	struct SkinDefinition;
+	class WidgetFrameRenderer;
 	class DirectWriteRenderer;
 }
 
@@ -25,6 +26,8 @@ namespace mw::core {
 	struct WidgetHostStatus {
 		std::wstring id;
 		std::wstring type;
+		std::wstring skinId;
+		bool visualFallback = false;
 		HWND window = nullptr;
 		HWND parent = nullptr;
 		bool visible = false;
@@ -50,7 +53,8 @@ namespace mw::core {
 
 	class WidgetWindow {
 	public:
-		WidgetWindow(std::unique_ptr<Widget> widget, const WidgetConfiguration& configuration, const AcrylicSettings& globalAcrylic);
+		WidgetWindow(std::unique_ptr<Widget> widget, const WidgetConfiguration& configuration, const AcrylicSettings& globalAcrylic,
+		    std::wstring_view skinId = L"default");
 		~WidgetWindow();
 
 		WidgetWindow(const WidgetWindow&) = delete;
@@ -65,6 +69,7 @@ namespace mw::core {
 		bool ClickThrough() const;
 		void SetClickThrough(bool enabled);
 		void ApplyAcrylic(const AcrylicSettings& globalAcrylic);
+		void ApplySkin(const rendering::SkinDefinition& skin);
 		void SetStatusHandler(std::function<void()> handler);
 		void SetCloseHandler(std::function<void()> handler);
 		WidgetHostStatus Status() const;
@@ -73,6 +78,7 @@ namespace mw::core {
 		void Shutdown();
 		void ScheduleTimer();
 		void RefreshBackdrop();
+		void UpdateBackdropLayout();
 		void OnRedrawRequested();
 		void PaintFrame();
 		void ShowMenu(HWND window, LPARAM position);
@@ -83,6 +89,9 @@ namespace mw::core {
 		std::optional<AcrylicSettings> override_;
 		AcrylicSettings resolved_{};
 		platform::SystemBackdropResult backdrop_{};
+		const rendering::SkinDefinition* skin_ = nullptr;
+		bool backdropResolved_ = false;
+		bool visualFallback_ = false;
 		std::function<void()> statusHandler_;
 		std::function<void()> closeHandler_;
 		int redrawRequests_ = 0;
@@ -92,7 +101,7 @@ namespace mw::core {
 		std::unique_ptr<platform::Win32Window> window_;
 		std::unique_ptr<platform::InputManager> input_;
 		std::unique_ptr<rendering::CompositionManager> composition_;
-		std::unique_ptr<rendering::D2DRenderer> renderer_;
+		std::unique_ptr<rendering::WidgetFrameRenderer> renderer_;
 		std::unique_ptr<rendering::DirectWriteRenderer> text_;
 	};
 

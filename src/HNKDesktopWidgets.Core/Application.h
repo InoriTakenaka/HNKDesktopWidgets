@@ -13,6 +13,8 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 namespace mw::core {
 
@@ -39,6 +41,9 @@ namespace mw::core {
 		bool AcrylicEnabled() const;
 		bool AcrylicActive() const;
 		void SetAcrylicEnabled(bool enabled);
+		static std::vector<std::pair<std::wstring_view, std::wstring_view>> AvailableSkins();
+		std::wstring_view SkinId() const noexcept;
+		bool SetSkin(std::wstring_view id);
 
 		std::wstring StatusText() const;
 
