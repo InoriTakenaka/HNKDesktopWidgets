@@ -3,6 +3,9 @@
   <ItemGroup>
     <ClInclude Include="BuiltInWidgets.h" />
     <ClInclude Include="ClockWidget.h" />
+    <ClInclude Include="CommodityQuotes.h" />
+    <ClInclude Include="CommodityWidget.h" />
+    <ClInclude Include="Https.h" />
     <ClInclude Include="SystemMonitorWidget.h" />
     <ClInclude Include="WeatherData.h" />
     <ClInclude Include="WeatherWidget.h" />
@@ -10,6 +13,8 @@
   <ItemGroup>
     <ClCompile Include="BuiltInWidgets.cpp" />
     <ClCompile Include="ClockWidget.cpp" />
+    <ClCompile Include="CommodityQuotes.cpp" />
+    <ClCompile Include="CommodityWidget.cpp" />
     <ClCompile Include="SystemMonitorWidget.cpp" />
     <ClCompile Include="WeatherData.cpp" />
     <ClCompile Include="WeatherWidget.cpp" />

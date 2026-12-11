@@ -16,7 +16,15 @@
     <Keyword>Win32Proj</Keyword>
     <RootNamespace>HNKDesktopWidgets.Widgets</RootNamespace>
     <WindowsTargetPlatformVersion>10.0.26100.0</WindowsTargetPlatformVersion>
+    <RestoreProjectStyle>PackageReference</RestoreProjectStyle>
+    <NuGetTargetMoniker>native,Version=v0.0</NuGetTargetMoniker>
+    <NuGetTargetPlatformIdentifier>Windows</NuGetTargetPlatformIdentifier>
+    <NuGetTargetPlatformVersion>$(WindowsTargetPlatformVersion)</NuGetTargetPlatformVersion>
+    <RuntimeIdentifiers>win10-x64;win-x64</RuntimeIdentifiers>
   </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Windows.CppWinRT" Version="2.0.250303.1" />
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
     <ConfigurationType>StaticLibrary</ConfigurationType>
@@ -46,6 +54,9 @@
   <ItemGroup>
     <ClInclude Include="BuiltInWidgets.h" />
     <ClInclude Include="ClockWidget.h" />
+    <ClInclude Include="CommodityQuotes.h" />
+    <ClInclude Include="CommodityWidget.h" />
+    <ClInclude Include="Https.h" />
     <ClInclude Include="SystemMonitorWidget.h" />
     <ClInclude Include="WeatherData.h" />
     <ClInclude Include="WeatherWidget.h" />
@@ -53,6 +64,8 @@
   <ItemGroup>
     <ClCompile Include="BuiltInWidgets.cpp" />
     <ClCompile Include="ClockWidget.cpp" />
+    <ClCompile Include="CommodityQuotes.cpp" />
+    <ClCompile Include="CommodityWidget.cpp" />
     <ClCompile Include="SystemMonitorWidget.cpp" />
     <ClCompile Include="WeatherData.cpp" />
     <ClCompile Include="WeatherWidget.cpp" />

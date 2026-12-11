@@ -47,8 +47,10 @@ namespace mw::core {
 		bool hasCoordinates = false;
 		double latitude = 0;
 		double longitude = 0;
-		int refreshIntervalMs = 600000;
 		bool sampleWeather = false;
+
+		// Network polling interval for weather and commodity quotes.
+		int refreshIntervalMs = 600000;
 	};
 
 	class Configuration {

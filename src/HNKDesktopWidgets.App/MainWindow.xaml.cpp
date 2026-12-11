@@ -198,6 +198,12 @@ namespace winrt::HNKDesktopWidgets::implementation {
 		const bool hasSystemMonitor = running && host_->HasWidget(L"system-monitor");
 		const bool hasCpuMonitor = running && host_->HasWidget(L"cpu-monitor");
 		const bool hasGpuMonitor = running && host_->HasWidget(L"gpu-monitor");
+		const bool hasCommodities = running && host_->HasWidget(L"commodities");
+		CommoditiesButton().IsEnabled(hasCommodities);
+		if (hasCommodities) {
+			const bool visible = host_->WidgetVisible(L"commodities");
+			CommoditiesButton().Content(winrt::box_value(visible ? L"Hide commodities" : L"Show commodities"));
+		}
 		ToggleButton().IsEnabled(hasClock);
 		WeatherButton().IsEnabled(hasWeather);
 		SystemMonitorButton().IsEnabled(hasSystemMonitor);
@@ -241,6 +247,15 @@ namespace winrt::HNKDesktopWidgets::implementation {
 		}
 
 		host_->SetWidgetVisible(L"clock", !host_->WidgetVisible(L"clock"));
+		RefreshStatus();
+	}
+
+	void MainWindow::OnToggleCommodities(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&) {
+		if (host_ == nullptr || !host_->Started() || !host_->HasWidget(L"commodities")) {
+			return;
+		}
+
+		host_->SetWidgetVisible(L"commodities", !host_->WidgetVisible(L"commodities"));
 		RefreshStatus();
 	}
 

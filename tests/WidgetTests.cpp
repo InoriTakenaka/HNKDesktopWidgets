@@ -1,6 +1,7 @@
 #include "BuiltInWidgets.h"
 #include "AppearanceSettingsStore.h"
 #include "ClockWidget.h"
+#include "CommodityQuotes.h"
 #include "Configuration.h"
 #include "SystemBackdrop.h"
 #include "SkinDefinition.h"
@@ -14,6 +15,7 @@
 #include "Win32Window.h"
 
 #include <dwmapi.h>
+#include <roapi.h>
 
 #include <cmath>
 #include <cstdio>
@@ -327,9 +329,37 @@ int main(int argc, char** argv) {
 		}
 		return 0;
 	}
+	{
+		using namespace mw::widgets;
+		using namespace std::chrono;
+		using namespace std::chrono_literals;
+		const HRESULT apartment = RoInitialize(RO_INIT_MULTITHREADED);
+		Expect(SUCCEEDED(apartment), "Windows Runtime initializes for commodity parsing");
+		const auto gold = ParseSpotGold(LR"({"symbol":"XAU","currency":"USD","price":3649.889893,"updatedAt":"2026-12-11T05:52:24Z"})");
+		Expect(gold && std::abs(gold->price - 3649.889893) < 0.001, "Gold API returns USD spot gold");
+		Expect(!ParseSpotGold(LR"({"symbol":"XAU","currency":"EUR","price":3500,"updatedAt":"2026-12-11T05:52:24Z"})"),
+		    "a non-USD quote cannot be shown in USD");
+		Expect(!ParseSpotGold(LR"({"symbol":"XAU","currency":"USD","price":3500,"updatedAt":"2026-02-30T05:52:24Z"})"),
+		    "malformed quote dates do not become valid timestamps");
+		CommodityQuotes quotes;
+		ParseCrudeFutures(LR"({"FormattedQuoteResult":{"FormattedQuote":[
+		    {"symbol":"@LCO.1","code":0,"currencyCode":"USD","subType":"Future","last":"87.57","last_time":"2026-12-11T06:43:59.000+0100","realTime":"false"},
+		    {"symbol":"@CL.1","code":0,"currencyCode":"USD","subType":"Future","last":"-37.63","last_time":"2026-12-11T00:43:55.000-0500","realTime":"true"}
+		]}})", quotes);
+		const auto& brent = quotes[static_cast<size_t>(Commodity::Brent)];
+		const auto& wti = quotes[static_cast<size_t>(Commodity::Wti)];
+		const auto day = sys_days(2026y/12/11);
+		Expect(brent && brent->price == 87.57 && brent->delayed && brent->time == day + 5h + 43min + 59s,
+		    "the ICE Brent quote retains its delay flag and converts the timestamp to UTC");
+		Expect(wti && wti->price == -37.63 && !wti->delayed && wti->time == day + 5h + 43min + 55s,
+		    "the NYMEX WTI quote accepts negative futures prices and converts the timestamp to UTC");
+		if (SUCCEEDED(apartment)) {
+			RoUninitialize();
+		}
+	}
 	CheckAppearanceSettings();
 	const mw::core::Configuration configuration = mw::core::Configuration::LoadDefault();
-	Expect(configuration.Widgets().size() == 5, "default configuration contains the clock, weather, memory, CPU and GPU widgets");
+	Expect(configuration.Widgets().size() == 6, "default configuration contains six desktop widgets");
 	Expect(configuration.Widgets().front().type == L"clock", "the first default widget is a clock");
 	Expect(configuration.Widgets().front().samplingIntervalMs == 1000, "clock interval is one second");
 	Expect(configuration.Widgets().front().hour24, "the default clock uses 24-hour time");
@@ -342,8 +372,9 @@ int main(int argc, char** argv) {
 	Expect(configuration.Widgets()[2].samplingIntervalMs == 1000, "the default memory monitor samples every second");
 	Expect(configuration.Widgets()[3].type == L"cpu-monitor", "the CPU monitor is loaded by default");
 	Expect(configuration.Widgets()[3].samplingIntervalMs == 1000, "the default CPU monitor samples every second");
-	Expect(configuration.Widgets().back().type == L"gpu-monitor", "the GPU monitor is loaded by default");
-	Expect(configuration.Widgets().back().samplingIntervalMs == 1000, "the default GPU monitor samples every second");
+	Expect(configuration.Widgets()[4].type == L"gpu-monitor", "the GPU monitor is loaded by default");
+	Expect(configuration.Widgets()[4].samplingIntervalMs == 1000, "the default GPU monitor samples every second");
+	Expect(configuration.Widgets().back().type == L"commodities", "commodities are shown by default");
 	Expect(configuration.Acrylic().enabled, "acrylic is enabled by default");
 	Expect(!configuration.Widgets().front().acrylic.has_value(), "the default clock inherits the global acrylic setting");
 
@@ -421,7 +452,13 @@ int main(int argc, char** argv) {
 	Expect(registry.Contains(L"system-monitor"), "system monitor type is registered");
 	Expect(registry.Contains(L"cpu-monitor"), "CPU monitor type is registered");
 	Expect(registry.Contains(L"gpu-monitor"), "GPU monitor type is registered");
-	Expect(registry.Types().size() == 5, "five built-in types are registered");
+	Expect(registry.Contains(L"commodities"), "commodities type is registered");
+	auto commodities = registry.Create(configuration.Widgets().back());
+	Expect(commodities->NextTimerDelayMs() == 30000, "commodities refresh every 30 seconds");
+	Expect(commodities->DisplayText().find(L"USD/troy oz") != std::wstring_view::npos &&
+	    commodities->DisplayText().find(L"USD/bbl") != std::wstring_view::npos,
+	    "commodities identify dollars per troy ounce and per barrel");
+	Expect(registry.Types().size() == 6, "six built-in types are registered");
 
 	const auto clock = registry.Create(configuration.Widgets().front());
 	int redraws = 0;
@@ -502,7 +539,7 @@ int main(int argc, char** argv) {
 	cpuMonitor->Attach(nullptr);
 	Expect(!cpuMonitor->DisplayText().ends_with(L"%"), "the initial CPU sample does not display a percentage yet");
 	cpuMonitor->Detach();
-	auto gpuMonitor = registry.Create(configuration.Widgets().back());
+	auto gpuMonitor = registry.Create(configuration.Widgets()[4]);
 	Expect(dynamic_cast<mw::widgets::SystemMonitorWidget*>(gpuMonitor.get()) != nullptr, "GPU uses the same widget implementation");
 	Expect(gpuMonitor->Type() == L"gpu-monitor", "the GPU monitor has an independent widget type");
 	gpuMonitor->Attach(nullptr);

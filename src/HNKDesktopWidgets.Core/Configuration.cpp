@@ -102,7 +102,21 @@ namespace mw::core {
 			gpuMonitor.y = std::max(upperMonitorEdge - gap - gpuMonitor.height, static_cast<int>(work.top));
 		}
 
-		return Configuration({ std::move(clock), std::move(weather), std::move(monitor), std::move(cpuMonitor), std::move(gpuMonitor) });
+		WidgetConfiguration commodities;
+		commodities.id = L"commodities-1";
+		commodities.type = L"commodities";
+		commodities.width = 414;
+		commodities.height = 256;
+		commodities.refreshIntervalMs = 30000;
+		platform::PlaceOnPrimaryWorkArea(commodities.x, commodities.y, commodities.width, commodities.height, 24);
+		if (foundWorkArea) {
+			const int margin = std::max(0, static_cast<int>(work.right) - commodities.x - commodities.width);
+			commodities.x = work.left + margin;
+			commodities.y = work.top + margin;
+		}
+
+		return Configuration({ std::move(clock), std::move(weather), std::move(monitor), std::move(cpuMonitor),
+		    std::move(gpuMonitor), std::move(commodities) });
 	}
 
 }

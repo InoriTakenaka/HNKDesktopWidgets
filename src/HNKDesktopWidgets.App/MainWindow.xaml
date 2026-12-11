@@ -25,6 +25,7 @@
 				<Button x:Name="SystemMonitorButton" Content="Hide memory monitor" Click="OnToggleSystemMonitor" />
 				<Button x:Name="CpuMonitorButton" Content="Hide CPU monitor" Click="OnToggleCpuMonitor" />
 				<Button x:Name="GpuMonitorButton" Content="Hide GPU monitor" Click="OnToggleGpuMonitor" />
+				<Button x:Name="CommoditiesButton" Content="Hide commodities" Click="OnToggleCommodities" />
 			</StackPanel>
 			<StackPanel Orientation="Horizontal" Spacing="8">
 				<Button x:Name="ClockClickThroughButton" Content="Enable clock click-through" Click="OnToggleClockClickThrough" />
